@@ -7,7 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.clickable\nimport androidx.compose.ui.draw.clip\nimport androidx.compose.ui.graphics.Brush\nimport androidx.compose.foundation.border\nimport androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -439,437 +439,205 @@ private fun NexoraInput(
 }
 
 @Composable
-private fun HomeScreen(
-    token: String,
-    onLogout: () -> Unit
-) {
+@Composable\n@Composable
+private fun HomeScreen(token: String, onLogout: () -> Unit) {
     val context = LocalContext.current
-    val configPrefs = remember {
-        context.getSharedPreferences("nexora_config", Context.MODE_PRIVATE)
-    }
-
-    var configText by remember {
-        mutableStateOf(configPrefs.getString("config_text", "") ?: "")
-    }
+    val prefs = remember { context.getSharedPreferences("nexora_config", Context.MODE_PRIVATE) }
+    var configText by remember { mutableStateOf(prefs.getString("config_text", "") ?: "") }
     var configMessage by remember { mutableStateOf("") }
-
     var servers by remember { mutableStateOf(emptyList<Server>()) }
-    var selected by remember { mutableStateOf("de-01") }
-    var mode by remember { mutableStateOf("normal") }
-    var volumeInput by remember { mutableStateOf("30") }
-    var expiryInput by remember { mutableStateOf("30") }
-    var note by remember { mutableStateOf("") }
-    var apiStatus by remember { mutableStateOf("در حال اتصال...") }
+    var selected by remember { mutableStateOf(prefs.getString("selected_server", "de-01") ?: "de-01") }
+    var page by remember { mutableStateOf("home") }
+    var english by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
-    var sendingRequest by remember { mutableStateOf(false) }
-    var showRequestDialog by remember { mutableStateOf(false) }
+    var apiStatus by remember { mutableStateOf("در حال دریافت سرورها...") }
+    var sending by remember { mutableStateOf(false) }
+    var requestMessage by remember { mutableStateOf("") }
+    var showRequest by remember { mutableStateOf(false) }
+    var volume by remember { mutableStateOf("30") }
+    var expiry by remember { mutableStateOf("30") }
+    var note by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val tr: (String, String) -> String = { fa, en -> if (english) en else fa }
 
     LaunchedEffect(Unit) {
         try {
             val result = apiRequest("/api/servers")
-            val array = result.getJSONArray("servers")
+            val arr = result.getJSONArray("servers")
             val list = mutableListOf<Server>()
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                list.add(
-                    Server(
-                        id = item.getString("id"),
-                        name = item.getString("name"),
-                        flag = item.optString("flag", "🌐"),
-                        status = item.optString("status", "coming_soon")
-                    )
-                )
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                list.add(Server(item.getString("id"), item.getString("name"), item.optString("flag", "🌐"), item.optString("status", "coming_soon")))
             }
             servers = list
+            if (list.none { it.id == selected } && list.isNotEmpty()) selected = list.first().id
             apiStatus = "متصل"
-        } catch (e: Exception) {
-            apiStatus = "خطا در دریافت سرورها"
-        }
+        } catch (_: Exception) { apiStatus = "خطا در دریافت سرورها" }
         loading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "NEXORA",
-            color = Green,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text("پنل کاربری", color = Gray)
-        Spacer(Modifier.height(22.dp))
-
-        VpnControls(configText)
-
-        Spacer(Modifier.height(22.dp))
-        SectionTitle("انتخاب سرور")
-
-        if (loading) {
-            CircularProgressIndicator(color = Green)
-        } else if (servers.isEmpty()) {
-            Text("سرورها دریافت نشدند", color = Gray)
-        } else {
-            servers.forEach { server ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .clickable { selected = server.id },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selected == server.id) {
-                            Color(0xFF18352A)
-                        } else {
-                            Panel
-                        }
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(server.flag, fontSize = 24.sp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(server.name, color = White)
-                            Text(
-                                if (server.status == "coming_soon") "به‌زودی" else "آماده",
-                                color = Gray,
-                                fontSize = 12.sp
-                            )
-                        }
-                        RadioButton(
-                            selected = selected == server.id,
-                            onClick = { selected = server.id },
-                            colors = RadioButtonDefaults.colors(selectedColor = Green)
-                        )
-                    }
+    fun submit(gb: Int, days: Int, kind: String, details: String) {
+        if (sending) return
+        sending = true
+        scope.launch {
+            try {
+                val body = JSONObject().apply {
+                    put("server_id", selected); put("mode", kind)
+                    put("volume", "$gb GB"); put("expiry", "$days days"); put("note", details)
                 }
-            }
+                val result = apiRequest("/api/config-request", "POST", body, token)
+                requestMessage = if (result.optBoolean("success")) {
+                    val id = result.optString("request_id", "-")
+                    "درخواست $id ثبت شد. پس از بررسی مدیر، کانفیگ به حساب اضافه می‌شود."
+                } else result.optString("message", result.optString("error", "ثبت درخواست ناموفق بود."))
+                apiStatus = requestMessage
+                if (result.optBoolean("success")) showRequest = false
+            } catch (_: Exception) { requestMessage = "ارتباط با سرور برقرار نشد." }
+            sending = false
         }
-
-        Spacer(Modifier.height(20.dp))
-        SectionTitle("حالت اتصال")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            listOf(
-                "normal" to "عادی",
-                "game" to "بازی",
-                "social" to "اجتماعی"
-            ).forEach { item ->
-                FilterChip(
-                    selected = mode == item.first,
-                    onClick = { mode = item.first },
-                    label = { Text(item.second) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Green,
-                        selectedLabelColor = Background
-                    )
-                )
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    "درخواست کانفیگ",
-                    color = White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "حجم و مدت اعتبار را هنگام ثبت درخواست مشخص کن.",
-                    color = Gray,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        volumeInput = "30"
-                        expiryInput = "30"
-                        note = ""
-                        showRequestDialog = true
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Green,
-                        contentColor = Background
-                    )
-                ) {
-                    Text("ساخت کانفیگ جدید", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    "کانفیگ من",
-                    color = White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "کانفیگی را که از مدیر دریافت کرده‌ای، اینجا وارد کن.",
-                    color = Gray,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = configText,
-                    onValueChange = {
-                        configText = it
-                        configMessage = ""
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("متن کانفیگ") },
-                    minLines = 3,
-                    maxLines = 6,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = White,
-                        unfocusedTextColor = White,
-                        focusedBorderColor = Green,
-                        unfocusedBorderColor = Gray,
-                        focusedLabelColor = Green,
-                        unfocusedLabelColor = Gray,
-                        cursorColor = Green
-                    )
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(
-                            Context.CLIPBOARD_SERVICE
-                        ) as ClipboardManager
-                        val clip = clipboard.primaryClip
-                        if (clip != null && clip.itemCount > 0) {
-                            configText = clip.getItemAt(0)
-                                .coerceToText(context).toString()
-                            configMessage = if (configText.isBlank()) {
-                                "کلیپ‌بورد خالی است."
-                            } else {
-                                "متن وارد شد؛ حالا ذخیره کن."
-                            }
-                        } else {
-                            configMessage = "کلیپ‌بورد خالی است."
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
-                ) {
-                    Text("چسباندن از کلیپ‌بورد")
-                }
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        if (configText.isBlank()) {
-                            configMessage = "ابتدا کانفیگ را وارد کن."
-                        } else {
-                            configText = configText.trim()
-                            configPrefs.edit()
-                                .putString("config_text", configText)
-                                .apply()
-                            configMessage = "کانفیگ روی این گوشی ذخیره شد."
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Green,
-                        contentColor = Background
-                    )
-                ) {
-                    Text("ذخیره کانفیگ")
-                }
-                if (configMessage.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(configMessage, color = Green, fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "اتصال واقعی پس از اضافه شدن موتور VPN فعال می‌شود.",
-                    color = Gray,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Text("وضعیت API: $apiStatus", color = Green, fontSize = 13.sp)
-        Spacer(Modifier.height(20.dp))
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
-        ) {
-            Text("خروج از حساب کاربری")
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("NEXORA VPN • Version 0.2.0", color = Gray, fontSize = 11.sp)
     }
 
-    if (showRequestDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!sendingRequest) showRequestDialog = false
-            },
-            containerColor = Panel,
-            title = {
-                Text(
-                    "درخواست کانفیگ جدید",
-                    color = Green,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    OutlinedTextField(
-                        value = volumeInput,
-                        onValueChange = {
-                            if (it.length <= 6 && it.all(Char::isDigit)) {
-                                volumeInput = it
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("حجم به گیگابایت") },
-                        suffix = { Text("GB") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = expiryInput,
-                        onValueChange = {
-                            if (it.length <= 4 && it.all(Char::isDigit)) {
-                                expiryInput = it
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("مدت اعتبار") },
-                        suffix = { Text("روز") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { if (it.length <= 1000) note = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("توضیحات (اختیاری)") },
-                        minLines = 2,
-                        maxLines = 4
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("سرور: $selected", color = Gray, fontSize = 12.sp)
-                    Text("حالت: $mode", color = Gray, fontSize = 12.sp)
-                    Text("وضعیت: $apiStatus", color = Gray, fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !sendingRequest,
-                    onClick = {
-                        val volume = volumeInput.toIntOrNull()
-                        val expiry = expiryInput.toIntOrNull()
-                        when {
-                            volume == null || volume !in 1..100000 ->
-                                apiStatus = "حجم باید بین ۱ تا ۱۰۰۰۰۰ باشد."
-                            expiry == null || expiry !in 1..3650 ->
-                                apiStatus = "مدت باید بین ۱ تا ۳۶۵۰ روز باشد."
-                            else -> {
-                                sendingRequest = true
-                                scope.launch {
-                                    try {
-                                        val data = JSONObject().apply {
-                                            put("server_id", selected)
-                                            put("mode", mode)
-                                            put("volume", "$volume GB")
-                                            put("expiry", "$expiry days")
-                                            put("note", note.trim())
-                                        }
-                                        val result = apiRequest(
-                                            "/api/config-request",
-                                            "POST",
-                                            data,
-                                            token
-                                        )
-                                        if (result.optBoolean("success")) {
-                                            val id = result.optString("request_id", "-")
-                                            apiStatus = if (result.optBoolean("email_sent")) {
-                                                "درخواست $id ثبت و ایمیل ارسال شد."
-                                            } else {
-                                                "درخواست $id ثبت شد؛ ارسال ایمیل ناموفق بود."
-                                            }
-                                            showRequestDialog = false
-                                        } else {
-                                            apiStatus = result.optString(
-                                                "message",
-                                                result.optString("error", "ثبت درخواست ناموفق بود.")
-                                            )
-                                        }
-                                    } catch (e: Exception) {
-                                        apiStatus = "خطا در ارسال درخواست: ${e.message}"
-                                    }
-                                    sendingRequest = false
-                                }
-                            }
+    @Composable fun Panel(content: @Composable ColumnScope.() -> Unit) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xCC151C32)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x337C5CFF))) {
+            Column(Modifier.padding(16.dp), content = content)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF080D18), Color(0xFF11162A), Color(0xFF080D18))))) {
+        Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(39.dp).background(Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF00D9FF))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                Text("N", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("NEXORA VPN", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text("SECURE & ENCRYPTED", color = Color(0xFF9AA6C4), fontSize = 9.sp)
+            }
+            Text("v0.2.0", color = Color(0xFFC8BCFF), modifier = Modifier.background(Color(0x227C5CFF), RoundedCornerShape(30.dp)).padding(10.dp), fontSize = 11.sp)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            when (page) {
+                "home" -> {
+                    Text(tr("داشبورد", "Dashboard"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("به فضای امن خودت خوش آمدی.", "Welcome to your secure space."), color = Color(0xFF9AA6C4), fontSize = 12.sp)
+                    VpnControls(configText, onNavigate = { page = it })
+                    Spacer(Modifier.height(12.dp))
+                    Panel {
+                        Text(tr("سرور انتخاب‌شده", "Selected server"), color = Color(0xFF9AA6C4), fontSize = 11.sp)
+                        val s = servers.firstOrNull { it.id == selected }
+                        Row(Modifier.fillMaxWidth().clickable { page = "configs" }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(s?.flag ?: "🌐", fontSize = 25.sp); Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) { Text(s?.name ?: "انتخاب سرور", color = Color.White); Text(apiStatus, color = Color(0xFF9AA6C4), fontSize = 10.sp) }
+                            Text("›", color = Color(0xFF00D9FF), fontSize = 24.sp)
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Green,
-                        contentColor = Background
-                    )
-                ) {
-                    if (sendingRequest) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Background
-                        )
-                    } else {
-                        Text("ارسال درخواست")
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !sendingRequest,
-                    onClick = { showRequestDialog = false }
-                ) {
-                    Text("انصراف", color = Gray)
+                "free" -> {
+                    Text("NEXORA FREE", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("دسترسی رایگان با سهمیه و زمان مشخص.", "Free access with a defined quota and validity."), color = Color(0xFF9AA6C4), fontSize = 12.sp)
+                    Spacer(Modifier.height(15.dp))
+                    Panel {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text("◇", color = Color(0xFFB9A5FF), fontSize = 48.sp) }
+                        Text(tr("پلن رایگان", "Free plan"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("2 GB", color = Color(0xFFB9A5FF), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(tr("۲۴ ساعت از زمان فعال‌سازی توسط مدیر", "24 hours from admin activation"), color = Color(0xFF9AA6C4), fontSize = 12.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Button(onClick = { submit(2, 1, "free", "NEXORA FREE: 2GB / 24h") }, enabled = !sending && servers.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C5CFF))) {
+                            if (sending) CircularProgressIndicator(Modifier.size(19.dp), color = Color.White) else Text(tr("درخواست فعال‌سازی پلن رایگان", "Request free plan"), color = Color.White)
+                        }
+                    }
+                    Text(tr("درخواست برای مدیر ارسال می‌شود. سهمیه و اعتبار پس از تخصیص کانفیگ توسط سرور کنترل می‌شود.", "Your request goes to the admin. Quota and expiry are enforced after a config is assigned."), color = Color(0xFF9AA6C4), fontSize = 11.sp, modifier = Modifier.padding(10.dp))
+                    if (requestMessage.isNotBlank()) Text(requestMessage, color = Color(0xFF00D9A0), fontSize = 12.sp)
+                }
+                "configs" -> {
+                    Text(tr("کانفیگ‌های من", "My Configs"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("مدیریت سرورها و اتصال‌های ذخیره‌شده.", "Manage servers and saved connections."), color = Color(0xFF9AA6C4), fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Panel {
+                        Text(tr("انتخاب سرور", "Select server"), color = Color.White, fontWeight = FontWeight.Bold)
+                        if (loading) CircularProgressIndicator(color = Color(0xFF7C5CFF))
+                        servers.forEach { s ->
+                            Row(Modifier.fillMaxWidth().clickable { selected = s.id; prefs.edit().putString("selected_server", s.id).apply() }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(s.flag, fontSize = 23.sp); Spacer(Modifier.width(10.dp))
+                                Text(s.name, color = Color.White, modifier = Modifier.weight(1f))
+                                if (selected == s.id) Text("✓", color = Color(0xFF00D9FF))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Panel {
+                        Text(tr("کانفیگ ذخیره‌شده", "Saved configuration"), color = Color.White, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = configText, onValueChange = { configText = it; configMessage = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("VLESS") }, minLines = 3, maxLines = 6)
+                        OutlinedButton(onClick = {
+                            val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+                            configText = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
+                            configMessage = if (configText.isBlank()) "کلیپ‌بورد خالی است." else "متن وارد شد."
+                        }, modifier = Modifier.fillMaxWidth()) { Text(tr("چسباندن از کلیپ‌بورد", "Paste from clipboard")) }
+                        Button(onClick = {
+                            try {
+                                VlessConfigParser.convert(configText.trim())
+                                configText = configText.trim()
+                                prefs.edit().putString("config_text", configText).apply()
+                                configMessage = "کانفیگ VLESS معتبر است و ذخیره شد."
+                            } catch (e: Exception) { configMessage = e.message ?: "کانفیگ VLESS معتبر نیست." }
+                        }, enabled = configText.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C5CFF))) { Text(tr("بررسی و ذخیره", "Validate & save"), color = Color.White) }
+                        if (configMessage.isNotBlank()) Text(configMessage, color = Color(0xFF00D9A0), fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { volume = "30"; expiry = "30"; note = ""; showRequest = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF242C46))) { Text(tr("＋ درخواست کانفیگ جدید", "＋ Request new config"), color = Color.White) }
+                }
+                "settings" -> {
+                    Text(tr("تنظیمات", "Settings"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Panel {
+                        Text(tr("زبان برنامه", "App language"), color = Color.White, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { english = !english }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Switch to فارسی" else "Switch to English") }
+                        Text(tr("وضعیت سرویس", "Service status") + ": $apiStatus", color = Color(0xFF9AA6C4), fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(15.dp))
+                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text(tr("خروج از حساب کاربری", "Sign out"), color = Color(0xFFFF718B)) }
+                }
+                "about" -> Panel {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(72.dp).background(Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF00D9FF))), RoundedCornerShape(23.dp)), contentAlignment = Alignment.Center) { Text("N", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold) }
+                    }
+                    Text("NEXORA VPN", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    Text(tr("اتصال امن. تجربه‌ای ساده. طراحی نسل جدید.", "Secure connection. Simple experience."), color = Color(0xFF9AA6C4), fontSize = 12.sp)
+                    Text("Version 0.2.0", color = Color.White, modifier = Modifier.padding(vertical = 10.dp))
+                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://instagram.com/qorveh_mobile_parsa"))) }, modifier = Modifier.fillMaxWidth()) { Text("Instagram @qorveh_mobile_parsa") }
+                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/qorveh_mobile_parsa"))) }, modifier = Modifier.fillMaxWidth()) { Text("Telegram @qorveh_mobile_parsa") }
                 }
             }
-        )
+            Spacer(Modifier.height(22.dp))
+        }
+        Row(Modifier.fillMaxWidth().background(Color(0xEE0D1425)).padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf(Triple("home", "⌂", tr("خانه", "Home")), Triple("free", "◇", tr("رایگان", "Free")), Triple("configs", "▤", tr("کانفیگ‌ها", "Configs")), Triple("settings", "⚙", tr("تنظیمات", "Settings")), Triple("about", "ⓘ", tr("درباره", "About"))).forEach { item ->
+                Column(Modifier.clip(RoundedCornerShape(13.dp)).background(if (page == item.first) Color(0x337C5CFF) else Color.Transparent).clickable { page = item.first }.padding(horizontal = 8.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(item.second, color = if (page == item.first) Color(0xFFBCA8FF) else Color(0xFF8995B3), fontSize = 18.sp)
+                    Text(item.third, color = if (page == item.first) Color.White else Color(0xFF8995B3), fontSize = 9.sp)
+                }
+            }
+        }
     }
+    if (showRequest) AlertDialog(
+        onDismissRequest = { if (!sending) showRequest = false }, containerColor = Color(0xFF151C32),
+        title = { Text(tr("درخواست کانفیگ جدید", "New config request"), color = Color(0xFFBCA8FF)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            OutlinedTextField(value = volume, onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) volume = it }, label = { Text("GB") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(value = expiry, onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) expiry = it }, label = { Text(tr("مدت اعتبار به روز", "Validity in days")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(value = note, onValueChange = { note = it.take(1000) }, label = { Text(tr("توضیحات اختیاری", "Optional note")) }, minLines = 2)
+        } },
+        confirmButton = { Button(enabled = !sending, onClick = {
+            val gb = volume.toIntOrNull(); val days = expiry.toIntOrNull()
+            if (gb == null || gb !in 1..100000 || days == null || days !in 1..3650) requestMessage = "مقادیر معتبر نیستند."
+            else submit(gb, days, "normal", note)
+        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C5CFF))) { Text(tr("ارسال درخواست", "Submit")) } },
+        dismissButton = { TextButton(onClick = { showRequest = false }) { Text(tr("انصراف", "Cancel")) } }
+    )
 }
-
-@Composable
-private fun SectionTitle(title: String) {
+\n\nprivate fun SectionTitle(title: String) {
     Text(
         title,
         color = White,

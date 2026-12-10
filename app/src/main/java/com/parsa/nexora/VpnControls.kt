@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.VpnService
-import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,12 +14,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,200 +41,105 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val NexoraPurple = Color(0xFF9567FF)
-private val NexoraPurpleDark = Color(0xFF7044DF)
 private val NexoraCyan = Color(0xFF00D9FF)
 private val NexoraGreen = Color(0xFF00E676)
 
 @Composable
-fun VpnControls(configText: String) {
+fun VpnControls(configText: String, onNavigate: (String) -> Unit = {}) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(NexoraVpnService.currentStatus) }
     var message by remember { mutableStateOf(NexoraVpnService.currentMessage) }
     var pendingConfig by remember { mutableStateOf("") }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
-
-    fun startVpn(config: String) {
+    var elapsed by remember { mutableIntStateOf(0) }
+    fun startVpn(json: String) {
         try {
-            val intent = Intent(context, NexoraVpnService::class.java).apply {
-                action = NexoraVpnService.ACTION_START
-                putExtra(NexoraVpnService.EXTRA_CONFIG_JSON, config)
-            }
-            ContextCompat.startForegroundService(context, intent)
-            message = "درخواست اتصال ارسال شد."
-        } catch (e: Exception) {
-            status = "error"
-            message = e.message ?: "شروع سرویس ناموفق بود."
-        }
+            val i = Intent(context, NexoraVpnService::class.java).apply { action = NexoraVpnService.ACTION_START; putExtra(NexoraVpnService.EXTRA_CONFIG_JSON, json) }
+            ContextCompat.startForegroundService(context, i); message = "درخواست اتصال ارسال شد."
+        } catch (e: Exception) { status = "error"; message = e.message ?: "شروع سرویس ناموفق بود." }
     }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            if (pendingConfig.isNotBlank()) startVpn(pendingConfig)
-        } else {
-            status = "disconnected"
-            message = "مجوز VPN داده نشد."
-        }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK && pendingConfig.isNotBlank()) startVpn(pendingConfig)
+        else { status = "disconnected"; message = "مجوز VPN داده نشد." }
     }
-
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action == NexoraVpnService.ACTION_STATUS) {
-                    status = intent.getStringExtra(NexoraVpnService.EXTRA_STATUS) ?: "error"
-                    message = intent.getStringExtra(NexoraVpnService.EXTRA_MESSAGE) ?: ""
+            override fun onReceive(c: Context?, i: Intent?) {
+                if (i?.action == NexoraVpnService.ACTION_STATUS) {
+                    status = i.getStringExtra(NexoraVpnService.EXTRA_STATUS) ?: "error"
+                    message = i.getStringExtra(NexoraVpnService.EXTRA_MESSAGE) ?: ""
                 }
             }
         }
-        ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(NexoraVpnService.ACTION_STATUS),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(NexoraVpnService.ACTION_STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-
     LaunchedEffect(status) {
-        if (status == "running") {
-            while (true) {
-                val started = NexoraVpnService.connectedAtElapsed
-                elapsedSeconds = if (started > 0L) {
-                    ((SystemClock.elapsedRealtime() - started) / 1000L).toInt().coerceAtLeast(0)
-                } else 0
-                delay(1000)
-            }
-        } else {
-            elapsedSeconds = 0
-        }
+        if (status == "running") while (true) {
+            val started = NexoraVpnService.connectedAtElapsed
+            elapsed = if (started > 0L) ((SystemClock.elapsedRealtime() - started) / 1000L).toInt().coerceAtLeast(0) else 0
+            delay(1000)
+        } else elapsed = 0
     }
-
     val connected = status == "running"
-    val transition = rememberInfiniteTransition(label = "nexora-wave")
-    val wavePhase by transition.animateFloat(
-        initialValue = 0f, targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Restart),
-        label = "wave-phase"
-    )
-    val reversePhase by transition.animateFloat(
-        initialValue = 0f, targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(14000), RepeatMode.Restart),
-        label = "wave-reverse"
-    )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF15151D)),
-        shape = MaterialTheme.shapes.extraLarge
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = when (status) {
-                    "running" -> "اتصال امن برقرار است"
-                    "connecting" -> "در حال اتصال"
-                    "error" -> "خطا در اتصال"
-                    else -> "متصل نیست"
-                },
-                color = if (connected) NexoraGreen else Color(0xFFB9B5C5),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(6.dp))
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val baseRadius = size.minDimension * 0.385f
-                    val amplitude = size.minDimension * 0.028f
-                    fun wavePath(phase: Float, secondary: Boolean): Path {
-                        val path = Path()
+    val anim = rememberInfiniteTransition(label = "nexora-wave")
+    val phase1 by anim.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(9000), RepeatMode.Restart), label = "phase1")
+    val phase2 by anim.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(14000), RepeatMode.Restart), label = "phase2")
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC151C32)), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x447C5CFF))) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(when (status) { "running" -> "وضعیت: متصل"; "connecting" -> "در حال اتصال..."; "error" -> "خطا در اتصال"; else -> "وضعیت: قطع شده" }, color = if (connected) NexoraGreen else Color(0xFFB9B5C5), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.fillMaxWidth().height(278.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(224.dp)) {
+                    val c = Offset(size.width / 2f, size.height / 2f); val base = size.minDimension * .43f; val amp = size.minDimension * .035f
+                    fun wave(phase: Float, second: Boolean): Path {
+                        val p = Path()
                         for (i in 0..260) {
-                            val angle = (i.toFloat() / 260f * 2f * PI).toFloat()
-                            val r = baseRadius +
-                                sin(angle * 3f + phase) * amplitude +
-                                sin(angle * 7f - phase * 0.65f) * amplitude * 0.32f +
-                                if (secondary) sin(angle * 5f + phase * 0.4f) * amplitude * 0.25f else 0f
-                            val point = Offset(
-                                center.x + cos(angle + if (connected) phase * 0.12f else 0f) * r,
-                                center.y + sin(angle + if (connected) phase * 0.12f else 0f) * r
-                            )
-                            if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                            val a = i.toFloat() / 260f * 2f * PI.toFloat()
+                            val r = base + sin(a * 3f + phase) * amp + sin(a * 7f - phase * .65f) * amp * .32f + if (second) sin(a * 5f + phase * .4f) * amp * .25f else 0f
+                            val x = c.x + cos(a) * r; val y = c.y + sin(a) * r
+                            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
                         }
-                        path.close()
-                        return path
+                        p.close(); return p
                     }
-                    val phaseA = if (connected) wavePhase else 0f
-                    val phaseB = if (connected) reversePhase else 0f
-                    drawPath(wavePath(phaseA, false), NexoraPurple.copy(alpha = 0.8f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                    drawPath(wavePath(phaseB, true), NexoraPurpleDark.copy(alpha = 0.8f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFB99AFF), NexoraPurple, NexoraPurpleDark),
-                            center = center,
-                            radius = size.minDimension * 0.34f
-                        ),
-                        radius = size.minDimension * 0.29f,
-                        center = center
-                    )
-                    if (connected) {
-                        drawCircle(NexoraCyan.copy(alpha = 0.18f), radius = size.minDimension * 0.33f, center = center, style = Stroke(2.dp.toPx()))
+                    drawCircle(Color(0x227C5CFF), size.minDimension * .46f, c)
+                    drawPath(wave(if (connected) phase1 else 0f, false), NexoraPurple.copy(alpha = .88f), style = Stroke(2.8.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(wave(if (connected) phase2 else 0f, true), NexoraCyan.copy(alpha = .58f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+                    if (connected) drawCircle(NexoraGreen.copy(alpha = .2f), size.minDimension * .47f, c, style = Stroke(3.dp.toPx()))
+                }
+                Box(Modifier.size(136.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFFC8B1FF), NexoraPurple, Color(0xFF7044DF)))).border(1.dp, Color(0x99E5D8FF), CircleShape).clickable {
+                    if (connected) context.startService(Intent(context, NexoraVpnService::class.java).setAction(NexoraVpnService.ACTION_STOP))
+                    else if (configText.isBlank()) message = "ابتدا یک کانفیگ VLESS اضافه و ذخیره کن."
+                    else try {
+                        pendingConfig = VlessConfigParser.convert(configText.trim())
+                        val p = VpnService.prepare(context)
+                        if (p == null) startVpn(pendingConfig) else permission.launch(p)
+                    } catch (e: Exception) { status = "error"; message = e.message ?: "کانفیگ نامعتبر است." }
+                }, contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (connected) timerText(elapsed) else if (status == "connecting") "..." else "NEXORA", color = Color.White, fontSize = if (connected) 22.sp else 19.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(if (connected) "TAP TO STOP" else "TAP TO CONNECT", color = Color.White.copy(alpha = .82f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (connected) formatDuration(elapsedSeconds) else "NEXORA",
-                        color = Color.White,
-                        fontSize = if (connected) 25.sp else 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!connected) {
-                        Text("VPN", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
-                    }
-                }
+                OrbMenu("⌖", "سرور", Modifier.align(Alignment.TopCenter)) { onNavigate("configs") }
+                OrbMenu("▤", "کانفیگ", Modifier.align(Alignment.CenterEnd).offset(x = (-2).dp, y = (-34).dp)) { onNavigate("configs") }
+                OrbMenu("◇", "رایگان", Modifier.align(Alignment.BottomCenter)) { onNavigate("free") }
+                OrbMenu("⚙", "تنظیمات", Modifier.align(Alignment.CenterStart).offset(x = 2.dp, y = (-34).dp)) { onNavigate("settings") }
             }
-            Text(message, color = Color(0xFFAAA6B5), fontSize = 11.sp)
-            Spacer(Modifier.height(12.dp))
-            if (connected) {
-                Button(
-                    onClick = {
-                        val intent = Intent(context, NexoraVpnService::class.java).apply {
-                            action = NexoraVpnService.ACTION_STOP
-                        }
-                        context.startService(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF303039), contentColor = Color.White)
-                ) { Text("قطع اتصال") }
-            } else {
-                Button(
-                    onClick = {
-                        if (configText.isBlank()) {
-                            message = "ابتدا یک کانفیگ VLESS اضافه و ذخیره کن."
-                        } else {
-                            try {
-                                pendingConfig = VlessConfigParser.convert(configText.trim())
-                                val permission = VpnService.prepare(context)
-                                if (permission == null) startVpn(pendingConfig) else permissionLauncher.launch(permission)
-                            } catch (e: Exception) {
-                                status = "error"
-                                message = e.message ?: "کانفیگ نامعتبر است."
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = NexoraPurple, contentColor = Color.White)
-                ) { Text("اتصال", fontWeight = FontWeight.Bold) }
-            }
+            Text(if (connected) "NEXORA SECURE • CONNECTED" else "NEXORA SECURE", color = Color(0xFFB8C4E2), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(message.ifBlank { if (connected) "اتصال امن برقرار است." else "برای اتصال، دکمه دایره‌ای را لمس کن." }, color = Color(0xFF9AA6C4), fontSize = 10.sp)
         }
     }
 }
 
-private fun formatDuration(totalSeconds: Int): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return "%02d:%02d:%02d".format(hours, minutes, seconds)
+@Composable
+private fun OrbMenu(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.width(64.dp).clip(CircleShape).clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(39.dp).background(Color(0xDD202744), CircleShape).border(1.dp, Color(0x667C5CFF), CircleShape), contentAlignment = Alignment.Center) { Text(icon, color = Color(0xFFD6CCFF), fontSize = 18.sp) }
+        Text(label, color = Color(0xFFADB9D8), fontSize = 8.sp)
+    }
+}
+
+private fun timerText(total: Int): String {
+    val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
+    return "%02d:%02d:%02d".format(h, m, s)
 }
