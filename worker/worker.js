@@ -32,6 +32,7 @@ var SERVERS = [
   }
 ];
 var MODES = [
+  { id: "free", name: "NEXORA FREE" },
   { id: "normal", name: "\u062D\u0627\u0644\u062A \u0639\u0627\u062F\u06CC" },
   { id: "game", name: "\u062D\u0627\u0644\u062A \u0628\u0627\u0632\u06CC" },
   { id: "social", name: "\u062D\u0627\u0644\u062A \u0627\u062C\u062A\u0645\u0627\u0639\u06CC" }
