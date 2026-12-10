@@ -413,7 +413,6 @@ private fun NexoraInput(
     )
 }
 @Composable
-@Composable
 private fun HomeScreen(token: String, onLogout: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexora_config", Context.MODE_PRIVATE) }
