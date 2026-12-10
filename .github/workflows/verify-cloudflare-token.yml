@@ -1,0 +1,50 @@
+name: Verify Cloudflare API Token
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Cloudflare D1 access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: "68c95797bcef3bc761656910c9fd448f"
+        run: |
+          set +x
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN secret is missing."
+            exit 1
+          fi
+          code=$(curl -sS -o /tmp/d1.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database")
+          if [ "$code" = "200" ] && jq -e '.success == true' /tmp/d1.json >/dev/null; then
+            echo "D1 API authentication: OK"
+            jq -r '.result[]? | select(.name == "nexora-users") | "NEXORA database found: " + .name' /tmp/d1.json
+          else
+            echo "::error::D1 API check failed (HTTP $code)."
+            jq -r '.errors[]?.message // empty' /tmp/d1.json
+            exit 1
+          fi
+
+      - name: Check Workers Scripts access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: "68c95797bcef3bc761656910c9fd448f"
+        run: |
+          set +x
+          code=$(curl -sS -o /tmp/worker.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/nexora-api/settings")
+          if [ "$code" = "200" ] && jq -e '.success == true' /tmp/worker.json >/dev/null; then
+            echo "Workers Scripts API authentication: OK"
+          else
+            echo "::error::Workers Scripts API check failed (HTTP $code)."
+            jq -r '.errors[]?.message // empty' /tmp/worker.json
+            exit 1
+          fi
