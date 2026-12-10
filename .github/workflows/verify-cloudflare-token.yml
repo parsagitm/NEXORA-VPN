@@ -13,7 +13,7 @@ jobs:
       - name: Check Cloudflare D1 access
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: "68c95797bcef3bc761656910c9fd448f"
+          CF_ACCOUNT_ID: "7735156f2e1ec696c189c0d85299adb3"
         run: |
           set +x
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
@@ -35,7 +35,7 @@ jobs:
       - name: Check Workers Scripts access
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: "68c95797bcef3bc761656910c9fd448f"
+          CF_ACCOUNT_ID: "7735156f2e1ec696c189c0d85299adb3"
         run: |
           set +x
           code=$(curl -sS -o /tmp/worker.json -w "%{http_code}" \
