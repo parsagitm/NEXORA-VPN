@@ -8,6 +8,8 @@
     <application
         android:allowBackup="false"
         android:label="NEXORA VPN"
+        android:icon="@drawable/nexora"
+        android:roundIcon="@drawable/nexora"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
 
