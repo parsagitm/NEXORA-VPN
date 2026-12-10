@@ -830,5 +830,5 @@ private fun SectionTitle(title: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-    )if (vpnStatus == "connected")
+    )
 }
