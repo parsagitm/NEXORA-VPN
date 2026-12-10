@@ -593,7 +593,7 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
             }
             Spacer(Modifier.height(22.dp))
         }
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, bottom = 12.dp).background(Color(0xEE101A2B), RoundedCornerShape(20.dp)).border(1.dp, Color(0x33A6B1FF), RoundedCornerShape(20.dp)).padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 12.dp).background(Color(0xEE101A2B), RoundedCornerShape(20.dp)).border(1.dp, Color(0x33A6B1FF), RoundedCornerShape(20.dp)).padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf(Triple("home", "⌂", tr("خانه", "Home")), Triple("free", "◇", tr("رایگان", "Free")), Triple("configs", "▤", tr("کانفیگ‌ها", "Configs")), Triple("settings", "⚙", tr("تنظیمات", "Settings")), Triple("about", "ⓘ", tr("درباره", "About"))).forEach { item ->
                 Column(Modifier.clip(RoundedCornerShape(13.dp)).background(if (page == item.first) Color(0x337C5CFF) else Color.Transparent).clickable { page = item.first }.padding(horizontal = 8.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(item.second, color = if (page == item.first) Color(0xFFBCA8FF) else Color(0xFF8995B3), fontSize = 20.sp, fontWeight = FontWeight.Medium)
@@ -627,13 +627,13 @@ private fun SocialBrandIcon(instagram: Boolean) {
         if (instagram) {
             val brush = Brush.linearGradient(listOf(Color(0xFFFFD600), Color(0xFFFF0069), Color(0xFF7638FA)))
             drawRoundRect(brush, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * .28f))
-            drawRoundRect(Color.White, topLeft = Offset(size.width*.23f,size.height*.23f), size = androidx.compose.ui.geometry.Size(size.width*.54f,size.height*.54f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width*.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width*.07f))
-            drawCircle(Color.White, size.width*.105f, Offset(size.width*.5f,size.height*.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width*.07f))
-            drawCircle(Color.White, size.width*.045f, Offset(size.width*.69f,size.height*.31f))
+            drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(size.width*.23f,size.height*.23f), size = androidx.compose.ui.geometry.Size(size.width*.54f,size.height*.54f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width*.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width*.07f))
+            drawCircle(Color.White, size.width*.105f, androidx.compose.ui.geometry.Offset(size.width*.5f,size.height*.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width*.07f))
+            drawCircle(Color.White, size.width*.045f, androidx.compose.ui.geometry.Offset(size.width*.69f,size.height*.31f))
         } else {
             val path = androidx.compose.ui.graphics.Path().apply { moveTo(size.width*.08f,size.height*.45f); lineTo(size.width*.91f,size.height*.12f); lineTo(size.width*.72f,size.height*.88f); lineTo(size.width*.48f,size.height*.65f); lineTo(size.width*.36f,size.height*.79f); lineTo(size.width*.38f,size.height*.58f); close() }
             drawPath(path, Color(0xFF29B6F6))
-            drawLine(Color.White, Offset(size.width*.38f,size.height*.58f), Offset(size.width*.73f,size.height*.32f), size.width*.045f)
+            drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width*.38f,size.height*.58f), androidx.compose.ui.geometry.Offset(size.width*.73f,size.height*.32f), size.width*.045f)
         }
     }
 }
