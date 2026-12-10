@@ -6,7 +6,11 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable\nimport androidx.compose.ui.draw.clip\nimport androidx.compose.ui.graphics.Brush\nimport androidx.compose.foundation.border\nimport androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -409,7 +413,7 @@ private fun NexoraInput(
     )
 }
 @Composable
-@Composable\n@Composable
+@Composable
 private fun HomeScreen(token: String, onLogout: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexora_config", Context.MODE_PRIVATE) }
@@ -603,7 +607,9 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
         dismissButton = { TextButton(onClick = { showRequest = false }) { Text(tr("انصراف", "Cancel")) } }
     )
 }
-\n\nprivate fun SectionTitle(title: String) {
+
+
+private fun SectionTitle(title: String) {
     Text(
         title,
         color = White,
