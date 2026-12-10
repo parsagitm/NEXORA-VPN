@@ -32,6 +32,13 @@ class NexoraVpnService : VpnService() {
         private const val CHANNEL_ID = "nexora_vpn"
         private const val NOTIFICATION_ID = 1001
         private const val TAG = "NEXORA_VPN"
+
+        @Volatile var currentStatus: String = "disconnected"
+            private set
+        @Volatile var currentMessage: String = "برای اتصال، کانفیگ VLESS وارد کن."
+            private set
+        @Volatile var connectedAtElapsed: Long = 0L
+            private set
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
@@ -66,15 +73,15 @@ class NexoraVpnService : VpnService() {
                 }
 
                 try {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        createNotification(),
-                        if (Build.VERSION.SDK_INT >= 34) {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            createNotification(),
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                        } else {
-                            0
-                        }
-                    )
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, createNotification())
+                    }
 
                     startVpn(configJson)
 
@@ -242,6 +249,16 @@ class NexoraVpnService : VpnService() {
         status: String,
         message: String
     ) {
+        currentStatus = status
+        currentMessage = message
+        if (status == "running") {
+            if (connectedAtElapsed == 0L) {
+                connectedAtElapsed = android.os.SystemClock.elapsedRealtime()
+            }
+        } else if (status == "disconnected" || status == "error") {
+            connectedAtElapsed = 0L
+        }
+
         val intent = Intent(ACTION_STATUS).apply {
             setPackage(packageName)
             putExtra(EXTRA_STATUS, status)

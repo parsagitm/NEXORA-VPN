@@ -434,31 +434,7 @@ private fun HomeScreen(
         Text("پنل کاربری", color = Gray)
         Spacer(Modifier.height(22.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("وضعیت VPN", color = Gray)
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "غیرفعال",
-                    color = White,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "اتصال واقعی VPN هنوز پیکربندی نشده است.",
-                    color = Gray,
-                    fontSize = 12.sp
-                )
-            }
-        }
+        VpnControls(configText)
 
         Spacer(Modifier.height(22.dp))
         SectionTitle("انتخاب سرور")
@@ -679,7 +655,7 @@ private fun HomeScreen(
             Text("خروج از حساب کاربری")
         }
         Spacer(Modifier.height(18.dp))
-        Text("NEXORA VPN • Version 0.5.0", color = Gray, fontSize = 11.sp)
+        Text("NEXORA VPN • Version 0.2.0", color = Gray, fontSize = 11.sp)
     }
 
     if (showRequestDialog) {
