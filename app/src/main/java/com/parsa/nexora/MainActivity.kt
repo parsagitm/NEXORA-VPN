@@ -3,6 +3,7 @@ package com.parsa.nexora
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -117,8 +119,10 @@ private fun NexoraApp(
 ) {
     var token by remember { mutableStateOf(initialToken) }
     var authenticated by remember { mutableStateOf(false) }
+    var banned by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(initialToken.isNotBlank()) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     LaunchedEffect(initialToken) {
         if (initialToken.isNotBlank()) {
@@ -127,16 +131,37 @@ private fun NexoraApp(
                 if (result.optBoolean("success")) {
                     token = initialToken
                     authenticated = true
+                } else if (result.optString("code") == "ACCOUNT_BANNED") {
+                    token = initialToken
+                    banned = true
                 } else {
                     clearToken()
                     token = ""
                 }
             } catch (_: Exception) {
-                clearToken()
-                token = ""
+                // Keep the saved token during temporary network failures; do not log users out offline.
             }
         }
         checking = false
+    }
+
+    LaunchedEffect(token, authenticated) {
+        if (authenticated && token.isNotBlank()) {
+            while (true) {
+                delay(15000)
+                try {
+                    val result = apiRequest("/api/me", token = token)
+                    if (result.optString("code") == "ACCOUNT_BANNED") {
+                        banned = true
+                        authenticated = false
+                        context.startService(Intent(context, NexoraVpnService::class.java).setAction("com.parsa.nexora.STOP_VPN"))
+                        break
+                    }
+                } catch (_: Exception) {
+                    // A temporary network failure does not change account state.
+                }
+            }
+        }
     }
 
     MaterialTheme(
@@ -158,6 +183,18 @@ private fun NexoraApp(
                     CircularProgressIndicator(color = Green)
                 }
 
+                banned -> BannedScreen(
+                    onLogout = {
+                        scope.launch {
+                            try { if (token.isNotBlank()) apiRequest("/api/logout", "POST", token = token) } catch (_: Exception) { }
+                            clearToken()
+                            token = ""
+                            banned = false
+                            authenticated = false
+                        }
+                    }
+                )
+
                 authenticated -> HomeScreen(
                     token = token,
                     onLogout = {
@@ -173,18 +210,51 @@ private fun NexoraApp(
                     }
                 )
 
-                else -> AuthScreen { newToken ->
-                    token = newToken
-                    saveToken(newToken)
-                    authenticated = true
-                }
+                else -> AuthScreen(
+                    onBanned = { banned = true },
+                    onSuccess = { newToken ->
+                        token = newToken
+                        saveToken(newToken)
+                        authenticated = true
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AuthScreen(onSuccess: (String) -> Unit) {
+private fun BannedScreen(onLogout: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("NEXORA", color = Color(0xFFFF3158), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(28.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1B1018)),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "کاربر شما در NEXORA VPN توسط مدیر حذف شدید!",
+                    color = Color(0xFFFF3158), fontSize = 21.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("دسترسی به تمام امکانات مسدود شده است.", color = Color(0xFFFFB7C4), fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF3158))) {
+            Text("خروج از اپلیکیشن")
+        }
+    }
+}
+
+@Composable
+private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
     var registerMode by remember { mutableStateOf(false) }
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
@@ -271,7 +341,9 @@ private fun AuthScreen(onSuccess: (String) -> Unit) {
                         }
                         val path = if (registerMode) "/api/register" else "/api/login"
                         val result = apiRequest(path, "POST", data)
-                        if (result.optBoolean("success")) {
+                        if (result.optString("code") == "ACCOUNT_BANNED") {
+                            onBanned()
+                        } else if (result.optBoolean("success")) {
                             val newToken = result.optString("token")
                             if (newToken.isNotBlank() && newToken != "null") {
                                 onSuccess(newToken)
