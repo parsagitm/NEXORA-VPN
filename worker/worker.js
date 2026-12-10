@@ -591,7 +591,11 @@ function logout(){adminKey='';document.getElementById('key').value='';document.g
 </script></html>`;
 function adminAuthorized(request, env) {
   const expected = String(env.ADMIN_TOKEN || "");
-  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const authorization = request.headers.get("Authorization") || "";
+  const separator = authorization.indexOf(" ");
+  const scheme = separator >= 0 ? authorization.slice(0, separator).trim().toLowerCase() : "";
+  const supplied = separator >= 0 ? authorization.slice(separator + 1).trim() : "";
+  if (scheme !== "bearer") return false;
   if (!expected || !supplied || supplied.length !== expected.length) return false;
   let diff = 0; for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
   return diff === 0;
@@ -633,8 +637,11 @@ async function handleRequest(request, env) {
   const method = request.method.toUpperCase();
   if (method === "GET" && path === "/admin") return new Response(ADMIN_HTML, {headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
   if (method === "GET" && path === "/api/admin/users") return handleAdminUsers(request, env);
-  const adminMatch = path.match(/^\/api\/admin\/users\/(\d+)\/(ban|restore)$/);
-  if (method === "POST" && adminMatch) return adminMatch[2] === "ban" ? handleAdminBan(request, env, Number(adminMatch[1])) : handleAdminRestore(request, env, Number(adminMatch[1]));
+  const adminSegments = path.split("/");
+  const adminUserId = adminSegments[4] || "";
+  const adminAction = adminSegments[5] || "";
+  const adminMatch = adminSegments.length === 6 && adminSegments[1] === "api" && adminSegments[2] === "admin" && adminSegments[3] === "users" && /^[0-9]+$/.test(adminUserId) && (adminAction === "ban" || adminAction === "restore");
+  if (method === "POST" && adminMatch) return adminAction === "ban" ? handleAdminBan(request, env, Number(adminUserId)) : handleAdminRestore(request, env, Number(adminUserId));
   if (method === "GET" && (path === "/" || path === "/health")) {
     return json({
       success: true,
