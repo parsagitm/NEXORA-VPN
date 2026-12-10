@@ -10,7 +10,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Read D1 schema (read-only)
+      - name: Read D1 schema and Worker settings (read-only)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: "7735156f2e1ec696c189c0d85299adb3"
@@ -30,3 +30,13 @@ jobs:
           fi
           echo "D1 schema read succeeded."
           jq -r '.result[0].results[]? | "OBJECT: " + .name + "\n" + (.sql // "") + "\n"' /tmp/schema.json
+          code=$(curl -sS -o /tmp/worker-settings.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/nexora-api/settings")
+          if [ "$code" != "200" ] || ! jq -e '.success == true' /tmp/worker-settings.json >/dev/null; then
+            echo "::error::Worker settings inspection failed (HTTP $code)"
+            jq -r '.errors[]?.message // "Unknown Worker settings error"' /tmp/worker-settings.json
+            exit 1
+          fi
+          echo "Worker settings (non-secret fields):"
+          jq '{compatibility_date:.result.compatibility_date, compatibility_flags:.result.compatibility_flags, bindings:[.result.bindings[]? | {type,name,database_id}]}' /tmp/worker-settings.json
