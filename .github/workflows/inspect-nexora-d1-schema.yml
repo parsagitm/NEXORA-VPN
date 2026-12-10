@@ -22,7 +22,7 @@ jobs:
             -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             -H "Content-Type: application/json" \
-            --data '{"sql":"SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name;"}')
+            --data '{"sql":"SELECT name, sql FROM sqlite_master ORDER BY type,name;"}')
           if [ "$code" != "200" ] || ! jq -e '.success == true' /tmp/schema.json >/dev/null; then
             echo "::error::D1 schema inspection failed (HTTP $code)"
             jq -r '.errors[]?.message // "Unknown D1 error"' /tmp/schema.json
