@@ -608,6 +608,7 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
 }
 
 
+@Composable
 private fun SectionTitle(title: String) {
     Text(
         title,
