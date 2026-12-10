@@ -1,5 +1,4 @@
 package com.parsa.nexora
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,23 +31,18 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-
 private val Background = Color(0xFF080D12)
 private val Panel = Color(0xFF141D25)
 private val Green = Color(0xFF00E676)
 private val White = Color.White
 private val Gray = Color(0xFF9EABB5)
 private val Red = Color(0xFFFF7070)
-
 private const val API = "https://nexora-api.parsakarimi92j.workers.dev"
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val prefs = getSharedPreferences("nexora", MODE_PRIVATE)
         val savedToken = prefs.getString("token", "") ?: ""
-
         setContent {
             NexoraApp(
                 initialToken = savedToken,
@@ -62,14 +56,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
 private data class Server(
     val id: String,
     val name: String,
     val flag: String,
     val status: String
 )
-
 private suspend fun apiRequest(
     path: String,
     method: String = "GET",
@@ -82,11 +74,9 @@ private suspend fun apiRequest(
         connection.connectTimeout = 15000
         connection.readTimeout = 15000
         connection.setRequestProperty("Accept", "application/json")
-
         if (!token.isNullOrBlank()) {
             connection.setRequestProperty("Authorization", "Bearer $token")
         }
-
         if (body != null) {
             connection.doOutput = true
             connection.setRequestProperty(
@@ -97,7 +87,6 @@ private suspend fun apiRequest(
                 it.write(body.toString().toByteArray(Charsets.UTF_8))
             }
         }
-
         val code = connection.responseCode
         val stream = if (code in 200..299) {
             connection.inputStream
@@ -110,7 +99,6 @@ private suspend fun apiRequest(
         connection.disconnect()
     }
 }
-
 @Composable
 private fun NexoraApp(
     initialToken: String,
@@ -123,7 +111,6 @@ private fun NexoraApp(
     var checking by remember { mutableStateOf(initialToken.isNotBlank()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-
     LaunchedEffect(initialToken) {
         if (initialToken.isNotBlank()) {
             try {
@@ -144,7 +131,6 @@ private fun NexoraApp(
         }
         checking = false
     }
-
     LaunchedEffect(token, authenticated) {
         if (authenticated && token.isNotBlank()) {
             while (true) {
@@ -163,7 +149,6 @@ private fun NexoraApp(
             }
         }
     }
-
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = Background,
@@ -182,7 +167,6 @@ private fun NexoraApp(
                 ) {
                     CircularProgressIndicator(color = Green)
                 }
-
                 banned -> BannedScreen(
                     onLogout = {
                         scope.launch {
@@ -194,7 +178,6 @@ private fun NexoraApp(
                         }
                     }
                 )
-
                 authenticated -> HomeScreen(
                     token = token,
                     onLogout = {
@@ -209,7 +192,6 @@ private fun NexoraApp(
                         }
                     }
                 )
-
                 else -> AuthScreen(
                     onBanned = { banned = true },
                     onSuccess = { newToken ->
@@ -222,7 +204,6 @@ private fun NexoraApp(
         }
     }
 }
-
 @Composable
 private fun BannedScreen(onLogout: () -> Unit) {
     Column(
@@ -252,7 +233,6 @@ private fun BannedScreen(onLogout: () -> Unit) {
         }
     }
 }
-
 @Composable
 private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
     var registerMode by remember { mutableStateOf(false) }
@@ -263,7 +243,6 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -291,12 +270,10 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
             fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(18.dp))
-
         if (registerMode) {
             NexoraInput(firstName, { firstName = it }, "نام")
             NexoraInput(lastName, { lastName = it }, "نام خانوادگی")
         }
-
         NexoraInput(
             phone,
             { phone = it },
@@ -309,9 +286,7 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
             "رمز عبور",
             password = true
         )
-
         Spacer(Modifier.height(12.dp))
-
         Button(
             onClick = {
                 if (
@@ -326,7 +301,6 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
                     message = "رمز عبور باید حداقل ۸ کاراکتر باشد."
                     return@Button
                 }
-
                 loading = true
                 message = ""
                 scope.launch {
@@ -385,7 +359,6 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
                 )
             }
         }
-
         Spacer(Modifier.height(15.dp))
         Text(
             if (registerMode) "قبلاً حساب ساخته‌ای؟ ورود"
@@ -396,14 +369,12 @@ private fun AuthScreen(onBanned: () -> Unit, onSuccess: (String) -> Unit) {
                 message = ""
             }
         )
-
         if (message.isNotBlank()) {
             Spacer(Modifier.height(14.dp))
             Text(message, color = Red, fontSize = 13.sp)
         }
     }
 }
-
 @Composable
 private fun NexoraInput(
     value: String,
@@ -437,7 +408,6 @@ private fun NexoraInput(
         )
     )
 }
-
 @Composable
 @Composable\n@Composable
 private fun HomeScreen(token: String, onLogout: () -> Unit) {
@@ -459,7 +429,6 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
     var note by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val tr: (String, String) -> String = { fa, en -> if (english) en else fa }
-
     LaunchedEffect(Unit) {
         try {
             val result = apiRequest("/api/servers")
@@ -475,7 +444,6 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
         } catch (_: Exception) { apiStatus = "خطا در دریافت سرورها" }
         loading = false
     }
-
     fun submit(gb: Int, days: Int, kind: String, details: String) {
         if (sending) return
         sending = true
@@ -496,7 +464,6 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
             sending = false
         }
     }
-
     @Composable fun Panel(content: @Composable ColumnScope.() -> Unit) {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xCC151C32)),
@@ -504,7 +471,6 @@ private fun HomeScreen(token: String, onLogout: () -> Unit) {
             Column(Modifier.padding(16.dp), content = content)
         }
     }
-
     Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF080D18), Color(0xFF11162A), Color(0xFF080D18))))) {
         Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(39.dp).background(Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF00D9FF))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
