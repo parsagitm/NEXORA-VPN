@@ -1,0 +1,32 @@
+name: Inspect NEXORA D1 Schema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read D1 schema (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: "7735156f2e1ec696c189c0d85299adb3"
+          D1_DATABASE_ID: "f5d60577-eda5-421e-8bcf-6f17e25f05e9"
+        run: |
+          set +x
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Cloudflare token secret is missing"; exit 1; }
+          code=$(curl -sS -o /tmp/schema.json -w "%{http_code}" \
+            -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT name, sql FROM sqlite_master ORDER BY type,name;"}')
+          if [ "$code" != "200" ] || ! jq -e '.success == true' /tmp/schema.json >/dev/null; then
+            echo "::error::D1 schema inspection failed (HTTP $code)"
+            jq -r '.errors[]?.message // "Unknown D1 error"' /tmp/schema.json
+            exit 1
+          fi
+          echo "D1 schema read succeeded."
+          jq -r '.result[0].results[]? | "OBJECT: " + .name + "\n" + (.sql // "") + "\n"' /tmp/schema.json
