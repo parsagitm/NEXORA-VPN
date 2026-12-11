@@ -1,5 +1,5 @@
 name = "nexora-api"
-main = "worker/worker.js"
+main = "worker/admin-worker.js"
 compatibility_date = "2026-11-08"
 
 [[d1_databases]]
